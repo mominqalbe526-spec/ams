@@ -1,15 +1,20 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { 
-  Truck, Droplet, Wrench, Plus, AlertTriangle, FileText, Download, 
-  ArrowLeft, Fuel, Activity, Calendar, DollarSign, Disc 
+    Truck, Droplet, Wrench, Plus, AlertTriangle, FileText, Download, 
+    ArrowLeft, Fuel, Activity, Calendar, DollarSign, Disc, Bell 
 } from 'lucide-react';
+import toast from 'react-hot-toast'; // 🔥 IMPORT TOAST
 
 export default function VehicleTransport() {
-  const [activeTab, setActiveTab] = useState('fleet'); // 'fleet', 'fuel', 'maintenance', 'register', 'profile'
+  const [activeTab, setActiveTab] = useState('fleet');
   const [cars, setCars] = useState([]);
   const [healthData, setHealthData] = useState([]);
   
+  // Alerts State
+  const [alerts, setAlerts] = useState([]);
+  const [showAlerts, setShowAlerts] = useState(false);
+
   // Profile Data
   const [selectedCarId, setSelectedCarId] = useState(null);
   const [carDetails, setCarDetails] = useState(null);
@@ -19,14 +24,22 @@ export default function VehicleTransport() {
       start: new Date().toISOString().split('T')[0],
       end: new Date().toISOString().split('T')[0]
   });
-  const [reportType, setReportType] = useState('all'); // 'all', 'fuel', 'maintenance'
+  const [reportType, setReportType] = useState('all');
 
   // Forms
   const [newCar, setNewCar] = useState({ make: '', model: '', plate_no: '', driver: '', current_odometer: '', expected_avg: '' });
   const [fuelForm, setFuelForm] = useState({ vehicle_id: '', odometer: '', liters: '', price_per_liter: '' });
-  const [maintForm, setMaintForm] = useState({ vehicle_id: '', work_type: 'Oil Change', cost: '', workshop: '', desc: '' });
+  
+  // UPDATED MAINTENANCE FORM (Added current_reading & target_km)
+  const [maintForm, setMaintForm] = useState({ 
+    vehicle_id: '', work_type: 'Oil Change', cost: '', 
+    workshop: '', desc: '', current_reading: '', target_km: '' 
+  });
 
-  useEffect(() => { fetchData(); }, []);
+  useEffect(() => { 
+    fetchData(); 
+    fetchAlerts(); // Check alerts on load
+  }, []);
 
   const fetchData = async () => {
       try {
@@ -37,47 +50,73 @@ export default function VehicleTransport() {
       } catch(err) { console.error(err); }
   };
 
+  // --- NEW: FETCH ALERTS ---
+  const fetchAlerts = async () => {
+    try {
+      const res = await axios.get('http://localhost:8000/vehicles/alerts/check');
+      setAlerts(res.data);
+    } catch(err) { console.error(err); }
+  };
+
   const openProfile = async (carId) => {
       try {
           const res = await axios.get(`http://localhost:8000/vehicles/${carId}`);
           setCarDetails(res.data);
           setSelectedCarId(carId);
           setActiveTab('profile');
-      } catch(err) { alert("Error loading history."); }
+      } catch(err) { toast.error("Error loading history"); } // 🔥 TOAST
   };
 
   // --- ACTIONS ---
   const registerCar = async () => {
-      if(!newCar.plate_no) return alert("Fill fields");
+      if(!newCar.plate_no) return toast.error("Please fill required fields"); // 🔥 TOAST
       try {
           await axios.post('http://localhost:8000/vehicles/add', { ...newCar, current_odometer: parseInt(newCar.current_odometer), expected_avg: parseFloat(newCar.expected_avg) });
-          alert("Registered!"); setNewCar({ make: '', model: '', plate_no: '', driver: '', current_odometer: '', expected_avg: '' }); fetchData(); setActiveTab('fleet');
-      } catch(err) { alert("Error"); }
+          toast.success("Vehicle Registered Successfully!"); // 🔥 TOAST
+          setNewCar({ make: '', model: '', plate_no: '', driver: '', current_odometer: '', expected_avg: '' }); fetchData(); setActiveTab('fleet');
+      } catch(err) { toast.error("Error registering vehicle"); } // 🔥 TOAST
   };
 
   const addFuel = async () => {
       try {
           const res = await axios.post('http://localhost:8000/vehicles/fuel', { ...fuelForm, vehicle_id: parseInt(fuelForm.vehicle_id), odometer: parseInt(fuelForm.odometer), liters: parseFloat(fuelForm.liters), price_per_liter: parseFloat(fuelForm.price_per_liter) });
-          alert(`Fuel Logged! Avg: ${res.data.average} km/l`); setFuelForm({ vehicle_id: '', odometer: '', liters: '', price_per_liter: '' }); fetchData(); 
-      } catch(err) { alert(err.response?.data?.detail || "Error"); }
+          toast.success(`Fuel Logged! Avg: ${res.data.average} km/l`); // 🔥 TOAST SUCCESS
+          setFuelForm({ vehicle_id: '', odometer: '', liters: '', price_per_liter: '' }); fetchData(); 
+      } catch(err) { toast.error(err.response?.data?.detail || "Error adding fuel"); } // 🔥 TOAST ERROR
   };
 
+  // --- UPDATED: ADD MAINTENANCE ---
   const addMaintenance = async () => {
       try {
-          await axios.post('http://localhost:8000/vehicles/maintenance', { ...maintForm, vehicle_id: parseInt(maintForm.vehicle_id), cost: parseFloat(maintForm.cost) });
-          alert("Recorded & Reset!"); setMaintForm({ vehicle_id: '', work_type: 'Oil Change', cost: '', workshop: '', desc: '' }); fetchData(); 
-      } catch(err) { alert("Error"); }
+          const formData = new FormData();
+          formData.append('vehicle_id', maintForm.vehicle_id);
+          formData.append('work_type', maintForm.work_type);
+          formData.append('cost', maintForm.cost);
+          formData.append('current_reading', maintForm.current_reading); // NEW
+          formData.append('target_km', maintForm.target_km || 0);        // NEW
+          formData.append('workshop', maintForm.workshop);
+          formData.append('desc', maintForm.desc);
+
+          await axios.post('http://localhost:8000/vehicles/maintenance', formData, {
+            headers: { 'Content-Type': 'multipart/form-data' }
+          });
+          
+          toast.success("Maintenance Recorded & Meter Updated!"); // 🔥 TOAST SUCCESS
+          setMaintForm({ vehicle_id: '', work_type: 'Oil Change', cost: '', workshop: '', desc: '', current_reading: '', target_km: '' }); 
+          fetchData(); 
+          fetchAlerts(); // Refresh alerts
+      } catch(err) { toast.error("Error recording maintenance"); console.error(err); } // 🔥 TOAST ERROR
   };
 
-  // --- ADVANCED REPORT DOWNLOAD ---
+  // --- REPORTS & CALCS ---
   const downloadReport = async () => {
-      if(!reportDates.start || !reportDates.end) return alert("Select Dates");
+      if(!reportDates.start || !reportDates.end) return toast.error("Select Dates first"); // 🔥 TOAST
       try {
-          // Construct URL with Query Params
           const url = `http://localhost:8000/vehicles/report/download?vehicle_id=${selectedCarId}&start_date=${reportDates.start}&end_date=${reportDates.end}&report_type=${reportType}`;
           const res = await axios.get(url);
           window.open(res.data.url, '_blank');
-      } catch(err) { alert("Error generating PDF"); }
+          toast.success("Report Generated"); // 🔥 TOAST
+      } catch(err) { toast.error("Error generating PDF"); } // 🔥 TOAST
   };
 
   const calculateCPK = () => {
@@ -95,13 +134,55 @@ export default function VehicleTransport() {
   return (
     <div className="p-6 bg-slate-50 min-h-screen font-sans text-slate-900">
       
-      {/* HEADER */}
-      <div className="mb-8 flex flex-col md:flex-row justify-between items-end gap-4">
-          <div>
-            <h1 className="text-3xl font-extrabold text-slate-800 flex items-center gap-3">
-                <Truck className="text-blue-600" size={32}/> Transport Command Center
-            </h1>
-            <p className="text-slate-500 font-medium ml-11">Fleet Tracking & Smart Analytics</p>
+      {/* HEADER (With Alert Bell) */}
+      <div className="mb-8 flex flex-col md:flex-row justify-between items-end gap-4 relative z-50">
+          <div className="flex items-center gap-6 w-full md:w-auto">
+            <div>
+              <h1 className="text-3xl font-extrabold text-slate-800 flex items-center gap-3">
+                  <Truck className="text-blue-600" size={32}/> Transport Command Center
+              </h1>
+              <p className="text-slate-500 font-medium ml-11">Fleet Tracking & Smart Analytics</p>
+            </div>
+            
+            {/* ALERT BELL */}
+            <div className="relative ml-auto md:ml-0">
+               <button onClick={() => setShowAlerts(!showAlerts)} className="p-3 bg-white rounded-full shadow-sm border border-slate-200 hover:bg-slate-50 relative">
+                 <Bell className="text-slate-600" size={24} />
+                 {alerts.length > 0 && (
+                   <span className="absolute -top-1 -right-1 h-5 w-5 bg-red-500 text-white text-xs font-bold flex items-center justify-center rounded-full animate-pulse border-2 border-white">
+                     {alerts.length}
+                   </span>
+                 )}
+               </button>
+
+               {/* ALERT DROPDOWN */}
+               {showAlerts && (
+                 <div className="absolute left-0 md:left-auto md:right-0 mt-3 w-80 bg-white rounded-xl shadow-2xl border border-slate-100 overflow-hidden transform transition-all z-50">
+                    <div className="bg-slate-900 text-white p-3 text-sm font-bold flex justify-between">
+                      <span>Maintenance Alerts</span>
+                      <span className="bg-white/20 px-2 rounded text-xs">{alerts.length}</span>
+                    </div>
+                    <div className="max-h-60 overflow-y-auto">
+                      {alerts.length === 0 ? (
+                        <div className="p-6 text-center text-slate-400 text-sm">No Pending Alerts</div>
+                      ) : (
+                        alerts.map((alert, i) => (
+                          <div key={i} className="p-3 border-b border-slate-50 hover:bg-slate-50">
+                             <div className="flex justify-between font-bold text-sm text-slate-800">
+                               <span>{alert.plate_no}</span>
+                               <span className={`text-[10px] px-2 rounded-full ${alert.status === 'OVERDUE' ? 'bg-red-100 text-red-600' : 'bg-yellow-100 text-yellow-700'}`}>{alert.status}</span>
+                             </div>
+                             <p className="text-xs text-slate-500 mt-1">{alert.work_type}</p>
+                             <p className={`text-xs font-bold mt-1 ${alert.remaining < 0 ? 'text-red-500' : 'text-blue-600'}`}>
+                               {alert.remaining < 0 ? `${Math.abs(alert.remaining)} km Overdue!` : `${alert.remaining} km left`}
+                             </p>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                 </div>
+               )}
+            </div>
           </div>
           
           {activeTab !== 'profile' && (
@@ -114,7 +195,7 @@ export default function VehicleTransport() {
           )}
       </div>
 
-      {/* DASHBOARD */}
+      {/* DASHBOARD GRID */}
       {activeTab === 'fleet' && (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 animate-in fade-in">
               {healthData.map(car => (
@@ -134,7 +215,7 @@ export default function VehicleTransport() {
           </div>
       )}
 
-      {/* PROFILE & REPORT (UPDATED) */}
+      {/* PROFILE TAB */}
       {activeTab === 'profile' && carDetails && (
           <div className="animate-in fade-in slide-in-from-bottom-4">
               <button onClick={() => setActiveTab('fleet')} className="mb-6 flex items-center gap-2 text-slate-500 font-bold hover:text-blue-600 transition bg-white px-4 py-2 rounded-lg shadow-sm border border-slate-200"><ArrowLeft size={18}/> Back to Fleet</button>
@@ -145,7 +226,6 @@ export default function VehicleTransport() {
                       <p className="text-slate-500 font-medium text-lg mt-2 flex items-center gap-2">Plate: <span className="bg-slate-900 text-white px-2 py-0.5 rounded-md font-mono">{carDetails.info.plate_no}</span></p>
                   </div>
                   
-                  {/* --- REPORT FILTERS --- */}
                   <div className="relative z-10 bg-slate-50 p-4 rounded-2xl border border-slate-200 w-full lg:w-auto">
                       <h4 className="text-xs font-bold text-slate-400 uppercase mb-3 flex items-center gap-1"><FileText size={12}/> Generate Report</h4>
                       <div className="flex flex-col md:flex-row gap-3">
@@ -161,7 +241,6 @@ export default function VehicleTransport() {
                   </div>
               </div>
 
-              {/* STATS */}
               <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
                   <div className="bg-blue-50 p-6 rounded-2xl border border-blue-100"><div className="flex items-center gap-2 mb-2 text-blue-700"><Fuel size={20}/><span className="font-bold text-xs uppercase">Fuel Cost</span></div><p className="text-xl font-extrabold text-slate-800">Rs. {carDetails.fuel_logs.reduce((acc, log) => acc + log.total_cost, 0).toLocaleString()}</p></div>
                   <div className="bg-orange-50 p-6 rounded-2xl border border-orange-100"><div className="flex items-center gap-2 mb-2 text-orange-700"><Wrench size={20}/><span className="font-bold text-xs uppercase">Maintenance</span></div><p className="text-xl font-extrabold text-slate-800">Rs. {carDetails.maintenance_logs.reduce((acc, log) => acc + log.cost, 0).toLocaleString()}</p></div>
@@ -169,7 +248,6 @@ export default function VehicleTransport() {
                   <div className="bg-green-50 p-6 rounded-2xl border border-green-100"><div className="flex items-center gap-2 mb-2 text-green-700"><FileText size={20}/><span className="font-bold text-xs uppercase">Total Logs</span></div><p className="text-xl font-extrabold text-slate-800">{carDetails.fuel_logs.length + carDetails.maintenance_logs.length}</p></div>
               </div>
 
-              {/* TABLES */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
                   <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden h-96 overflow-y-auto">
                       <div className="p-4 bg-slate-50 font-bold text-slate-700 border-b sticky top-0">Fuel History</div>
@@ -185,7 +263,7 @@ export default function VehicleTransport() {
           </div>
       )}
 
-      {/* FORMS (Fuel, Maint, Register) */}
+      {/* ADD FUEL FORM */}
       {activeTab === 'fuel' && (
           <div className="max-w-2xl mx-auto bg-white p-8 rounded-3xl shadow-xl border border-blue-50 mt-10 animate-in fade-in zoom-in">
               <h2 className="text-xl font-bold text-slate-800 mb-6 flex items-center gap-2"><Droplet className="text-blue-500"/> Fuel Entry</h2>
@@ -198,22 +276,37 @@ export default function VehicleTransport() {
           </div>
       )}
 
+      {/* ADD MAINTENANCE FORM (UPDATED) */}
       {activeTab === 'maintenance' && (
           <div className="max-w-2xl mx-auto bg-white p-8 rounded-3xl shadow-xl border border-orange-50 mt-10 animate-in fade-in zoom-in">
               <h2 className="text-xl font-bold text-slate-800 mb-6 flex items-center gap-2"><Wrench className="text-orange-500"/> Record Maintenance</h2>
               <div className="space-y-4">
                   <select className="w-full border p-3 rounded-xl bg-slate-50 font-bold" value={maintForm.vehicle_id} onChange={e => setMaintForm({...maintForm, vehicle_id: e.target.value})}><option value="">-- Select Vehicle --</option>{cars.map(c => <option key={c.id} value={c.id}>{c.make} {c.model} ({c.plate_no})</option>)}</select>
+                  
+                  {/* New Inputs for Alerts Logic */}
+                  <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <label className="text-xs font-bold text-slate-500 ml-1">Current Meter Reading</label>
+                        <input type="number" className="w-full border p-3 rounded-xl" placeholder="e.g. 50000" value={maintForm.current_reading} onChange={e => setMaintForm({...maintForm, current_reading: e.target.value})}/>
+                      </div>
+                      <div>
+                        <label className="text-xs font-bold text-slate-500 ml-1">Alert Target (KM)</label>
+                        <input type="number" className="w-full border p-3 rounded-xl" placeholder="e.g. 5000 (Next Oil Change)" value={maintForm.target_km} onChange={e => setMaintForm({...maintForm, target_km: e.target.value})}/>
+                      </div>
+                  </div>
+
                   <div className="grid grid-cols-2 gap-4">
                       <select className="w-full border p-3 rounded-xl bg-white" value={maintForm.work_type} onChange={e => setMaintForm({...maintForm, work_type: e.target.value})}><option>Oil Change</option><option>Tuning</option><option>Tyre Change</option><option>General Repair</option></select>
                       <input type="number" className="w-full border p-3 rounded-xl" placeholder="Cost" value={maintForm.cost} onChange={e => setMaintForm({...maintForm, cost: e.target.value})}/>
                   </div>
                   <input type="text" className="w-full border p-3 rounded-xl" placeholder="Workshop Name" value={maintForm.workshop} onChange={e => setMaintForm({...maintForm, workshop: e.target.value})}/>
                   <textarea className="w-full border p-3 rounded-xl" placeholder="Details..." value={maintForm.desc} onChange={e => setMaintForm({...maintForm, desc: e.target.value})}/>
-                  <button onClick={addMaintenance} className="w-full bg-orange-500 text-white font-bold py-4 rounded-xl shadow-lg">Save & Reset</button>
+                  <button onClick={addMaintenance} className="w-full bg-orange-500 text-white font-bold py-4 rounded-xl shadow-lg">Save & Set Alert</button>
               </div>
           </div>
       )}
 
+      {/* REGISTER CAR FORM */}
       {activeTab === 'register' && (
           <div className="max-w-xl mx-auto bg-white p-8 rounded-3xl shadow-xl mt-10 animate-in fade-in zoom-in">
               <h3 className="font-bold text-lg mb-4">Register New Vehicle</h3>

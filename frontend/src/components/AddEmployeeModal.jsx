@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { X, Upload, Save, UserCheck, Briefcase, DollarSign } from 'lucide-react';
+import toast from 'react-hot-toast'; // 🔥 1. IMPORT TOAST
 
 export default function AddEmployeeModal({ isOpen, onClose, onRefresh, employeeToEdit = null }) {
   if (!isOpen) return null;
@@ -10,7 +11,7 @@ export default function AddEmployeeModal({ isOpen, onClose, onRefresh, employeeT
     gender: 'Male', marital_status: 'Single', kids_count: 0,
     email: '', mobile_no: '', address: '',
     dob: '', joining_date: '',
-    eobi_no: '', ss_no: '', 
+    eobi_no: '', ss_no: '', eobi_amount: '', // 🔥 ADDED: EOBI AMOUNT
     basic_salary: '', bank_name: '', bank_account: ''
   };
 
@@ -36,6 +37,7 @@ export default function AddEmployeeModal({ isOpen, onClose, onRefresh, employeeT
         joining_date: employeeToEdit.joining_date || '',
         eobi_no: employeeToEdit.eobi_no || '',
         ss_no: employeeToEdit.ss_no || '',
+        eobi_amount: employeeToEdit.eobi_amount || '', // 🔥 Load Existing Value
         basic_salary: employeeToEdit.basic_salary,
         bank_name: employeeToEdit.bank_name || '',
         bank_account: employeeToEdit.bank_account || ''
@@ -73,23 +75,25 @@ export default function AddEmployeeModal({ isOpen, onClose, onRefresh, employeeT
         await axios.put(`http://localhost:8000/employees/${employeeToEdit.id}`, data, {
             headers: { 'Content-Type': 'multipart/form-data' }
         });
-        alert('Profile Updated Successfully!');
+        toast.success('Profile Updated Successfully!'); // 🔥 TOAST SUCCESS
       } else {
         await axios.post('http://localhost:8000/employees/', data, {
             headers: { 'Content-Type': 'multipart/form-data' }
         });
-        alert('New Employee Added!');
+        toast.success('New Employee Added!'); // 🔥 TOAST SUCCESS
       }
       onRefresh();
       onClose();
     } catch (error) {
-      alert('Error saving data. Check Token/CNIC unique constraints.');
+      toast.error('Error saving data. Check Token/CNIC unique constraints.'); // 🔥 TOAST ERROR
     }
   };
 
   return (
     <div className="fixed inset-0 bg-black/60 flex justify-center items-center z-50 backdrop-blur-sm p-4">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-5xl max-h-[90vh] overflow-y-auto">
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-5xl max-h-[90vh] overflow-y-auto animate-in fade-in zoom-in-95 duration-300">
+        
+        {/* Header */}
         <div className="bg-slate-900 text-white p-6 flex justify-between items-center sticky top-0 z-10 shadow-md">
           <div className="flex items-center gap-3">
             <div className="p-2 bg-blue-600 rounded-lg"><UserCheck size={24}/></div>
@@ -102,6 +106,8 @@ export default function AddEmployeeModal({ isOpen, onClose, onRefresh, employeeT
         </div>
 
         <form onSubmit={handleSubmit} className="p-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
+          
+          {/* Left Column: Photo & IDs */}
           <div className="lg:col-span-3 space-y-6">
             <div className="flex flex-col items-center">
                 <div className="w-40 h-40 rounded-full border-4 border-slate-100 overflow-hidden relative bg-slate-50 mb-4 shadow-inner group">
@@ -111,6 +117,7 @@ export default function AddEmployeeModal({ isOpen, onClose, onRefresh, employeeT
                         <input type="file" onChange={handleImageChange} className="hidden" accept="image/*" />
                     </label>
                 </div>
+                <p className="text-xs text-slate-400 font-medium">Click to upload image</p>
             </div>
             <div className="bg-slate-50 p-4 rounded-xl border border-slate-200">
                 <h3 className="font-bold text-slate-700 mb-3 text-sm border-b pb-2">Mandatory IDs</h3>
@@ -119,7 +126,9 @@ export default function AddEmployeeModal({ isOpen, onClose, onRefresh, employeeT
             </div>
           </div>
 
+          {/* Right Column: Details */}
           <div className="lg:col-span-9 grid grid-cols-1 md:grid-cols-2 gap-6">
+            
             <Section title="Personal Information" icon={<UserCheck size={18}/>}>
                 <Input label="Full Name *" name="name" value={formData.name} onChange={handleChange} required />
                 <Input label="Father Name" name="father_name" value={formData.father_name} onChange={handleChange} />
@@ -144,9 +153,12 @@ export default function AddEmployeeModal({ isOpen, onClose, onRefresh, employeeT
                     <Input label="Designation *" name="designation" value={formData.designation} onChange={handleChange} required />
                     <Input label="Joining Date" name="joining_date" type="date" value={formData.joining_date} onChange={handleChange} />
                 </div>
-                <div className="grid grid-cols-2 gap-4">
+                
+                {/* 🔥 EOBI Section */}
+                <div className="grid grid-cols-3 gap-3 bg-blue-50 p-3 rounded-lg border border-blue-100">
                     <Input label="EOBI No" name="eobi_no" value={formData.eobi_no} onChange={handleChange} />
                     <Input label="SS No" name="ss_no" value={formData.ss_no} onChange={handleChange} />
+                    <Input label="EOBI Deduct (Rs)" name="eobi_amount" type="number" value={formData.eobi_amount} onChange={handleChange} placeholder="e.g. 500" />
                 </div>
             </Section>
 
@@ -159,9 +171,10 @@ export default function AddEmployeeModal({ isOpen, onClose, onRefresh, employeeT
             </Section>
           </div>
 
+          {/* Footer Actions */}
           <div className="lg:col-span-12 flex justify-end pt-4 border-t border-slate-100">
              <button type="button" onClick={onClose} className="mr-4 px-6 py-2 text-slate-500 font-bold hover:bg-slate-100 rounded-lg">Cancel</button>
-             <button type="submit" className="bg-blue-600 hover:bg-blue-700 text-white px-8 py-3 rounded-lg shadow-lg font-bold flex items-center gap-2">
+             <button type="submit" className="bg-blue-600 hover:bg-blue-700 text-white px-8 py-3 rounded-lg shadow-lg font-bold flex items-center gap-2 transition-transform transform active:scale-95">
                 <Save size={20} /> {employeeToEdit ? 'Update Profile' : 'Save Employee'}
              </button>
           </div>
@@ -172,7 +185,7 @@ export default function AddEmployeeModal({ isOpen, onClose, onRefresh, employeeT
 }
 
 const Section = ({ title, icon, children }) => (
-    <div className="col-span-2 md:col-span-1 bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+    <div className="col-span-2 md:col-span-1 bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow">
         <h3 className="text-sm font-bold text-slate-800 mb-4 flex items-center gap-2 uppercase tracking-wider border-b pb-2 text-blue-600">
             {icon} {title}
         </h3>
@@ -182,15 +195,15 @@ const Section = ({ title, icon, children }) => (
 
 const Input = ({ label, ...props }) => (
     <div className="flex flex-col gap-1">
-        <label className="text-xs font-bold text-slate-500 uppercase">{label}</label>
-        <input {...props} className="w-full border border-slate-300 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-blue-500 bg-slate-50 focus:bg-white text-sm" />
+        <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide">{label}</label>
+        <input {...props} className="w-full border border-slate-300 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-blue-500 bg-slate-50 focus:bg-white text-sm transition-all" />
     </div>
 );
 
 const Select = ({ label, options, ...props }) => (
     <div className="flex flex-col gap-1">
-        <label className="text-xs font-bold text-slate-500 uppercase">{label}</label>
-        <select {...props} className="w-full border border-slate-300 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-blue-500 bg-slate-50 text-sm">
+        <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide">{label}</label>
+        <select {...props} className="w-full border border-slate-300 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-blue-500 bg-slate-50 text-sm transition-all">
             {options.map(opt => <option key={opt} value={opt}>{opt}</option>)}
         </select>
     </div>

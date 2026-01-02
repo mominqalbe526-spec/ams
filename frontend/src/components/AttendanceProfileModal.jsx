@@ -15,17 +15,18 @@ export default function AttendanceProfileModal({ isOpen, onClose, employee, init
   // Data States
   const [stats, setStats] = useState(null);       // Yearly Quota
   const [monthlyLog, setMonthlyLog] = useState(null); // Monthly Calendar Data
-  const [summary, setSummary] = useState(null);   // Monthly Summary (P/A/L count)
+  const [summary, setSummary] = useState(null);   // Monthly Summary
 
   // Edit States
   const [editDate, setEditDate] = useState(null);
   const [editStatus, setEditStatus] = useState('present');
+  const [shortLeaveHours, setShortLeaveHours] = useState(''); // Hours Input State
 
   useEffect(() => {
     fetchYearlyStats();
   }, [employee, viewYear]);
 
-  // Jab Calendar View active ho aur month change ho
+  // Auto switch logic
   useEffect(() => {
     if(viewMode === 'calendar') {
         fetchMonthlyLog();
@@ -51,17 +52,30 @@ export default function AttendanceProfileModal({ isOpen, onClose, employee, init
       if(!editDate) return;
       try {
           let type = 'present'; let isPaid = true;
+          
           if(editStatus === 'Absent') { type = 'absent'; isPaid = false; }
           if(editStatus === 'Sick Leave') { type = 'sick_leave'; isPaid = true; }
           if(editStatus === 'Casual Leave') { type = 'casual_leave'; isPaid = true; }
           if(editStatus === 'Annual Leave') { type = 'annual_leave'; isPaid = true; }
-          if(editStatus === 'Short Leave') { type = 'short_leave'; isPaid = false; }
+          
+          if(editStatus === 'Short Leave') { 
+              type = 'short_leave'; 
+              isPaid = false; 
+              if(!shortLeaveHours) return alert("Please enter hours for Short Leave");
+          }
 
           await axios.post('http://localhost:8000/daily/attendance', {
-              employee_id: employee.id, date: editDate, action_type: type, is_paid: isPaid
+              employee_id: employee.id, 
+              date: editDate, 
+              action_type: type, 
+              is_paid: isPaid,
+              short_leave_hours: parseFloat(shortLeaveHours) || 0 
           });
+          
           alert("Record Updated Successfully");
           setEditDate(null);
+          setShortLeaveHours(''); 
+          
           // Refresh both data sources
           fetchYearlyStats();
           if(viewMode === 'calendar') fetchMonthlyLog();
@@ -70,12 +84,11 @@ export default function AttendanceProfileModal({ isOpen, onClose, employee, init
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/80 backdrop-blur-md">
-      <div className="bg-white w-full max-w-6xl h-[90vh] rounded-3xl shadow-2xl overflow-hidden flex flex-col relative animate-in zoom-in-95">
+      <div className="bg-white w-full max-w-6xl h-[90vh] rounded-3xl shadow-2xl overflow-hidden flex flex-col relative animate-in zoom-in-95 duration-300">
         
         {/* --- HEADER --- */}
         <div className="bg-slate-900 text-white p-6 shrink-0 flex flex-col md:flex-row justify-between items-center gap-4">
             <div className="flex items-center gap-4 w-full md:w-auto">
-                {/* Back Button (Only visible in Calendar Mode) */}
                 {viewMode === 'calendar' && (
                     <button onClick={() => setViewMode('overview')} className="bg-white/10 hover:bg-white/20 p-2 rounded-full transition mr-2">
                         <ArrowLeft size={20}/>
@@ -83,7 +96,7 @@ export default function AttendanceProfileModal({ isOpen, onClose, employee, init
                 )}
                 
                 <div className="w-14 h-14 rounded-full bg-slate-700 border-2 border-slate-500 overflow-hidden shadow-lg">
-                     {employee.image_url ? <img src={`http://localhost:8000/${employee.image_url}`} className="w-full h-full object-cover"/> : <div className="p-4 text-xs text-center">No Img</div>}
+                      {employee.image_url ? <img src={`http://localhost:8000/${employee.image_url}`} className="w-full h-full object-cover"/> : <div className="p-4 text-xs text-center">No Img</div>}
                 </div>
                 <div>
                     <h2 className="text-xl font-bold tracking-tight">{employee.name}</h2>
@@ -93,16 +106,14 @@ export default function AttendanceProfileModal({ isOpen, onClose, employee, init
 
             {/* FILTERS */}
             <div className="flex items-center gap-3">
-                {/* Month Selector */}
                 <select 
                     value={viewMonth} 
-                    onChange={(e) => { setViewMonth(e.target.value); setViewMode('calendar'); }} // Auto switch to calendar on month change
+                    onChange={(e) => { setViewMonth(e.target.value); setViewMode('calendar'); }} 
                     className="bg-slate-800 border border-slate-700 text-white font-bold p-2.5 rounded-lg outline-none cursor-pointer hover:bg-slate-700 transition text-sm"
                 >
                     {['January','February','March','April','May','June','July','August','September','October','November','December'].map(m => <option key={m} value={m}>{m}</option>)}
                 </select>
 
-                {/* Year Selector */}
                 <select 
                     value={viewYear} 
                     onChange={(e) => setViewYear(Number(e.target.value))}
@@ -140,8 +151,8 @@ export default function AttendanceProfileModal({ isOpen, onClose, employee, init
                              <div className="flex items-center gap-2 mb-4 text-slate-800 border-b pb-3">
                                 <div className="p-2 bg-slate-100 rounded-lg"><Edit2 size={18}/></div>
                                 <h3 className="font-bold">Correction Console</h3>
-                            </div>
-                            <div className="space-y-4">
+                             </div>
+                             <div className="space-y-4">
                                 <input type="date" className="w-full border rounded-lg p-2.5 font-bold text-slate-700" onChange={(e) => setEditDate(e.target.value)} />
                                 {editDate && (
                                     <>
@@ -149,10 +160,25 @@ export default function AttendanceProfileModal({ isOpen, onClose, employee, init
                                         <option>Present</option><option>Absent</option><option>Sick Leave</option>
                                         <option>Casual Leave</option><option>Annual Leave</option><option>Short Leave</option>
                                     </select>
+                                    
+                                    {editStatus === 'Short Leave' && (
+                                        <div className="bg-yellow-50 p-3 rounded-lg border border-yellow-200 animate-in fade-in">
+                                            <label className="text-xs font-bold text-yellow-700 uppercase mb-1 block">Hours (e.g. 1.5)</label>
+                                            <input 
+                                                type="number" 
+                                                step="0.5"
+                                                className="w-full border border-yellow-300 rounded p-2 text-sm font-bold"
+                                                placeholder="Enter Hours..."
+                                                value={shortLeaveHours}
+                                                onChange={(e) => setShortLeaveHours(e.target.value)}
+                                            />
+                                        </div>
+                                    )}
+
                                     <button onClick={handleUpdateAttendance} className="w-full bg-slate-900 text-white font-bold py-3 rounded-xl hover:bg-black transition">Update Record</button>
                                     </>
                                 )}
-                            </div>
+                             </div>
                         </div>
                         
                         <div className="md:col-span-8 bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
@@ -160,17 +186,15 @@ export default function AttendanceProfileModal({ isOpen, onClose, employee, init
                              <div className="space-y-6">
                                 <ProgressBar label="Sick Leaves Consumed" value={stats?.sick.used} total={stats?.sick.total} color="bg-orange-500" bg="bg-orange-100" />
                                 <ProgressBar label="Casual Leaves Consumed" value={stats?.casual.used} total={stats?.casual.total} color="bg-blue-500" bg="bg-blue-100" />
-                            </div>
+                             </div>
                         </div>
                     </div>
                 </div>
             )}
 
-            {/* VIEW 2: MONTHLY CALENDAR (NEW) */}
+            {/* VIEW 2: MONTHLY CALENDAR */}
             {viewMode === 'calendar' && monthlyLog && (
                 <div className="animate-in fade-in zoom-in-95">
-                    
-                    {/* Month Summary Header */}
                     <div className="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 mb-6 flex flex-wrap gap-6 items-center justify-between">
                         <div>
                             <h3 className="text-2xl font-extrabold text-slate-800">{viewMonth} {viewYear}</h3>
@@ -183,7 +207,6 @@ export default function AttendanceProfileModal({ isOpen, onClose, employee, init
                         </div>
                     </div>
 
-                    {/* THE CALENDAR GRID */}
                     <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-7 gap-3">
                         {monthlyLog.map((day) => (
                             <div 
@@ -194,9 +217,10 @@ export default function AttendanceProfileModal({ isOpen, onClose, employee, init
                                     ${day.color === 'red' ? 'bg-red-50 border-red-200' : ''}
                                     ${day.color === 'purple' ? 'bg-purple-50 border-purple-200' : ''}
                                     ${day.color === 'yellow' ? 'bg-yellow-50 border-yellow-200' : ''}
+                                    ${day.color === 'blue' ? 'bg-blue-50 border-blue-200' : ''} 
                                     ${day.color === 'gray' ? 'bg-slate-50 border-slate-100 opacity-60' : ''}
                                 `}
-                                onClick={() => { setEditDate(day.full_date); setViewMode('overview'); }} // Click day to edit
+                                onClick={() => { setEditDate(day.full_date); setViewMode('overview'); }} 
                             >
                                 <div className="flex justify-between items-start">
                                     <span className="text-lg font-extrabold text-slate-700">{day.day}</span>
@@ -205,9 +229,6 @@ export default function AttendanceProfileModal({ isOpen, onClose, employee, init
                                 
                                 <div className="absolute bottom-3 left-3">
                                     <StatusPill code={day.code} color={day.color} />
-                                </div>
-                                <div className="absolute bottom-3 right-3 text-[10px] font-medium text-slate-500 truncate max-w-[60px]">
-                                    {day.status}
                                 </div>
                             </div>
                         ))}
@@ -222,14 +243,25 @@ export default function AttendanceProfileModal({ isOpen, onClose, employee, init
 
 // --- SUB COMPONENTS ---
 const QuotaCard = ({ title, color, data, icon }) => {
-    // ... Same as before ...
     const colors = { orange: "bg-orange-50 text-orange-600 border-orange-100", blue: "bg-blue-50 text-blue-600 border-blue-100", purple: "bg-purple-50 text-purple-600 border-purple-100" };
-    const percent = data ? (data.used / data.total) * 100 : 0;
+    
+    // 🔥 FIXED: Calculate Remaining Manually
+    // Backend se sirf 'total' aur 'used' aa raha hai, 'remaining' shayad miss ho raha hai
+    const total = data?.total || 0;
+    const used = data?.used || 0;
+    const remaining = total - used;
+    
+    const percent = total > 0 ? (used / total) * 100 : 0;
     const barColor = color === 'orange' ? 'bg-orange-500' : color === 'blue' ? 'bg-blue-500' : 'bg-purple-500';
+    
     return (
         <div className={`p-5 rounded-2xl border ${colors[color]} relative overflow-hidden group hover:shadow-md transition`}>
             <div className="flex justify-between items-start mb-3 relative z-10">
-                <div><p className="text-[10px] font-extrabold uppercase opacity-70 tracking-widest">{title}</p><p className="text-3xl font-extrabold mt-1">{data?.remaining} <span className="text-sm font-medium opacity-60">left</span></p></div>
+                <div>
+                    <p className="text-[10px] font-extrabold uppercase opacity-70 tracking-widest">{title}</p>
+                    {/* 🔥 SHOW CALCULATED REMAINING */}
+                    <p className="text-3xl font-extrabold mt-1">{remaining} <span className="text-sm font-medium opacity-60">left</span></p>
+                </div>
                 <div className="p-2.5 bg-white/60 rounded-xl backdrop-blur-sm shadow-sm">{icon}</div>
             </div>
             <div className="relative z-10"><div className="w-full bg-black/5 h-2 rounded-full overflow-hidden"><div className={`h-full ${barColor}`} style={{width: `${percent}%`}}></div></div></div>
@@ -254,6 +286,7 @@ const StatusPill = ({ code, color }) => {
     if(color === 'red') bg = "bg-red-500 text-white";
     if(color === 'purple') bg = "bg-purple-500 text-white";
     if(color === 'yellow') bg = "bg-yellow-500 text-white";
+    if(color === 'blue') bg = "bg-blue-500 text-white"; 
     
     return <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${bg}`}>{code}</span>;
 };

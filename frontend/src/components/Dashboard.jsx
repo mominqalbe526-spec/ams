@@ -2,8 +2,9 @@ import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import { 
     Clock, DollarSign, Calendar, X, CheckCircle, 
-    User, Activity, PieChart, AlertCircle 
+    User, Activity, PieChart, AlertCircle, Power 
 } from 'lucide-react';
+import toast from 'react-hot-toast'; // 🔥 1. IMPORT TOAST
 
 export default function Dashboard() {
   const [employees, setEmployees] = useState([]);
@@ -13,12 +14,17 @@ export default function Dashboard() {
   const [showModal, setShowModal] = useState(false);
   const [modalType, setModalType] = useState(null); 
   const [loading, setLoading] = useState(false);
+  
+  // Attendance States
   const [attStatus, setAttStatus] = useState('present'); 
+  const [shortLeaveHours, setShortLeaveHours] = useState(''); 
+  
+  // Advance State
   const [advanceAmt, setAdvanceAmt] = useState('');
 
   // --- ROLE CHECK ---
   const role = localStorage.getItem('userRole') || 'viewer';
-  const isAdmin = role === 'admin'; // Sirf Admin hi Cash de sakta hai
+  const isAdmin = role === 'admin'; 
 
   useEffect(() => { fetchInitialData(); }, []);
 
@@ -46,10 +52,52 @@ export default function Dashboard() {
   };
 
   const openModal = (type) => {
-    if(!selectedEmp) return alert("Please Select an Employee first!");
+    if(!selectedEmp) return toast.error("Please Select an Employee first!"); // 🔥 TOAST ERROR
     setModalType(type);
     setAttStatus('present'); 
+    setShortLeaveHours(''); 
     setShowModal(true);
+  };
+
+  // 🔥 NEW: BEAUTIFUL SHUTDOWN TOAST UI
+  const handleShutdown = () => {
+      toast((t) => (
+          <div className="flex flex-col gap-2">
+              <p className="font-bold text-slate-800">
+                  ⚠️ Mark Company Shutdown for {actionDate}?
+              </p>
+              <div className="flex gap-2 justify-end">
+                  <button 
+                    onClick={() => toast.dismiss(t.id)}
+                    className="px-3 py-1 text-sm font-bold text-slate-500 bg-slate-100 rounded hover:bg-slate-200"
+                  >
+                    Cancel
+                  </button>
+                  <button 
+                    onClick={() => {
+                        toast.dismiss(t.id);
+                        confirmShutdownAPI();
+                    }}
+                    className="px-3 py-1 text-sm font-bold text-white bg-red-600 rounded hover:bg-red-700"
+                  >
+                    Confirm Shutdown
+                  </button>
+              </div>
+          </div>
+      ), { duration: 6000, icon: '🛑' });
+  };
+
+  const confirmShutdownAPI = async () => {
+      try {
+          const formData = new FormData();
+          formData.append('date_val', actionDate);
+          formData.append('reason', "Admin Marked Shutdown");
+
+          await axios.post('http://localhost:8000/daily/shutdown', formData);
+          toast.success("Shutdown Marked Successfully! 🛑", { duration: 4000 }); // 🔥 SUCCESS
+      } catch (err) {
+          toast.error("Error: " + (err.response?.data?.detail || "Failed"));
+      }
   };
 
   const handleSubmit = async () => {
@@ -57,29 +105,45 @@ export default function Dashboard() {
     try {
         if(modalType === 'attendance') {
             let actionType = 'present'; let isPaid = true;
+            
             if (attStatus === 'present') { actionType = 'present'; isPaid = true; }
             else if (attStatus === 'absent') { actionType = 'absent'; isPaid = false; } 
             else if (attStatus === 'sick') { actionType = 'sick_leave'; isPaid = true; }
             else if (attStatus === 'casual') { actionType = 'casual_leave'; isPaid = true; }
             else if (attStatus === 'annual') { actionType = 'annual_leave'; isPaid = true; }
-            else if (attStatus === 'short') { actionType = 'short_leave'; isPaid = false; }
+            else if (attStatus === 'short') { 
+                actionType = 'short_leave'; 
+                isPaid = false; 
+                if(!shortLeaveHours) {
+                    setLoading(false);
+                    return toast.error("Please enter hours for Short Leave!"); // 🔥 TOAST
+                }
+            }
 
             await axios.post('http://localhost:8000/daily/attendance', {
-                employee_id: selectedEmp, action_type: actionType, date: actionDate, is_paid: isPaid
+                employee_id: selectedEmp, 
+                action_type: actionType, 
+                date: actionDate, 
+                is_paid: isPaid,
+                short_leave_hours: parseFloat(shortLeaveHours) || 0 
             });
-            alert("Attendance Marked!");
+            toast.success("Attendance Marked Successfully! ✅"); // 🔥 TOAST
         } else {
-            if(!advanceAmt) return alert("Enter amount");
+            if(!advanceAmt) {
+                setLoading(false);
+                return toast.error("Please enter amount");
+            }
             await axios.post('http://localhost:8000/daily/advance', {
                 employee_id: selectedEmp, amount: parseFloat(advanceAmt), reason: "Casual Daily Advance"
             });
-            alert("Cash Advance Issued!");
+            toast.success("Cash Advance Issued! 💸"); // 🔥 TOAST
         }
         setShowModal(false);
         setAdvanceAmt('');
+        setShortLeaveHours('');
         refreshStats(selectedEmp); 
     } catch(err) {
-        alert(err.response?.data?.detail || "Error occurred");
+        toast.error(err.response?.data?.detail || "Error occurred"); // 🔥 TOAST
     } finally {
         setLoading(false);
     }
@@ -87,16 +151,25 @@ export default function Dashboard() {
 
   return (
     <div className="p-6 md:p-8 bg-slate-50 min-h-screen relative font-sans">
-      <div className="mb-8">
-        <h1 className="text-3xl font-extrabold text-slate-800 tracking-tight">Daily Operations</h1>
-        <p className="text-slate-500 font-medium">
-            {isAdmin ? "Mark Attendance & Issue Cash" : "Mark Daily Staff Attendance"}
-        </p>
+      <div className="mb-8 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+        <div>
+            <h1 className="text-3xl font-extrabold text-slate-800 tracking-tight">Daily Operations</h1>
+            <p className="text-slate-500 font-medium">
+                {isAdmin ? "Mark Attendance, Shutdown & Issue Cash" : "Mark Daily Staff Attendance"}
+            </p>
+        </div>
+        
+        {/* SHUTDOWN BUTTON */}
+        {isAdmin && (
+            <button onClick={handleShutdown} className="bg-red-100 text-red-700 px-6 py-3 rounded-xl font-bold flex items-center gap-2 hover:bg-red-200 transition border border-red-200 shadow-sm active:scale-95">
+                <Power size={20} /> Mark Company Shutdown
+            </button>
+        )}
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
           <QuickStat icon={<CheckCircle size={24}/>} label="System Status" value="Operational" color="green"/>
-          <QuickStat icon={<Calendar size={24}/>} label="Today's Date" value={new Date().toDateString()} color="blue"/>
+          <QuickStat icon={<Calendar size={24}/>} label="Action Date" value={actionDate} color="blue"/>
           <QuickStat icon={<Activity size={24}/>} label="User Role" value={isAdmin ? "Administrator" : "Supervisor"} color="orange"/>
       </div>
       
@@ -104,7 +177,14 @@ export default function Dashboard() {
         <div className="absolute top-0 right-0 w-64 h-64 bg-blue-50 rounded-full mix-blend-multiply filter blur-3xl opacity-50 -mr-16 -mt-16"></div>
 
         <div className={`relative z-10 grid grid-cols-1 ${isAdmin ? 'lg:grid-cols-2' : 'lg:grid-cols-1'} gap-10`}>
+            
+            {/* LEFT SIDE: SELECTION */}
             <div className="space-y-6">
+                <div>
+                    <label className="flex items-center gap-2 text-sm font-bold text-slate-600 mb-2 uppercase tracking-wider"><Calendar size={16}/> Select Date</label>
+                    <input type="date" value={actionDate} onChange={(e) => setActionDate(e.target.value)} className="w-full p-4 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 bg-slate-50 font-bold text-slate-700 shadow-sm"/>
+                </div>
+
                 <div>
                     <label className="flex items-center gap-2 text-sm font-bold text-slate-600 mb-2 uppercase tracking-wider"><User size={16}/> Select Employee</label>
                     <select className="w-full p-4 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 bg-slate-50 text-lg font-medium shadow-sm" onChange={handleEmpSelect} value={selectedEmp}>
@@ -123,23 +203,18 @@ export default function Dashboard() {
                         </div>
                     </div>
                 )}
-
-                <div>
-                    <label className="flex items-center gap-2 text-sm font-bold text-slate-600 mb-2 uppercase tracking-wider"><Calendar size={16}/> Action Date</label>
-                    <input type="date" value={actionDate} onChange={(e) => setActionDate(e.target.value)} className="w-full p-4 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 bg-slate-50 font-bold text-slate-700 shadow-sm"/>
-                </div>
             </div>
 
+            {/* RIGHT SIDE: ACTIONS */}
             <div className="flex flex-col gap-4 justify-center">
                 <button onClick={() => openModal('attendance')} className="group relative p-6 bg-gradient-to-r from-blue-600 to-indigo-700 text-white rounded-2xl shadow-lg hover:shadow-2xl transition-all transform hover:-translate-y-1 overflow-hidden">
                     <div className="absolute inset-0 bg-white/10 opacity-0 group-hover:opacity-100 transition-opacity"></div>
                     <div className="flex items-center justify-between">
-                        <div><h3 className="text-2xl font-bold">Mark Attendance</h3><p className="text-blue-100 text-sm mt-1">Present, Absent, Sick, Casual...</p></div>
+                        <div><h3 className="text-2xl font-bold">Mark Attendance</h3><p className="text-blue-100 text-sm mt-1">Present, Absent, Sick, Short...</p></div>
                         <div className="p-3 bg-white/20 rounded-full"><Clock size={32} className="text-white"/></div>
                     </div>
                 </button>
 
-                {/* Hide Cash Advance for Supervisor */}
                 {isAdmin && (
                     <button onClick={() => openModal('advance')} className="group relative p-6 bg-white border-2 border-slate-100 text-slate-700 rounded-2xl shadow-sm hover:border-green-500 hover:shadow-lg transition-all transform hover:-translate-y-1">
                         <div className="flex items-center justify-between">
@@ -152,6 +227,7 @@ export default function Dashboard() {
         </div>
       </div>
 
+      {/* MODAL */}
       {showModal && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex justify-center items-center z-50 p-4 animate-in zoom-in-95 duration-200">
             <div className="bg-white w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden scale-100 transition-transform">
@@ -181,9 +257,25 @@ export default function Dashboard() {
                                     </label>
                                     <label className={`flex items-center p-3 border rounded-xl cursor-pointer transition ${attStatus === 'short' ? 'border-yellow-500 bg-yellow-50 ring-1 ring-yellow-500' : 'border-slate-200 hover:bg-slate-50'}`}>
                                         <input type="radio" name="att" value="short" checked={attStatus === 'short'} onChange={(e) => setAttStatus(e.target.value)} className="w-4 h-4 accent-yellow-600"/>
-                                        <div className="ml-2"><span className="block font-bold text-yellow-700 text-sm">Short Leave</span><span className="text-[10px] text-yellow-600">1/4 Day Deduction</span></div>
+                                        <div className="ml-2"><span className="block font-bold text-yellow-700 text-sm">Short Leave</span><span className="text-[10px] text-yellow-600">Hourly Cut</span></div>
                                     </label>
                                 </div>
+
+                                {/* HOURS INPUT */}
+                                {attStatus === 'short' && (
+                                    <div className="animate-in fade-in slide-in-from-top-2 bg-yellow-50 p-4 rounded-xl border border-yellow-200">
+                                        <label className="block text-xs font-bold text-yellow-800 uppercase mb-2">Duration (Hours)</label>
+                                        <input 
+                                            type="number" 
+                                            step="0.5" 
+                                            placeholder="e.g. 2.5" 
+                                            className="w-full p-2 border border-yellow-300 rounded-lg text-lg font-bold text-slate-700 outline-none focus:ring-2 focus:ring-yellow-500"
+                                            value={shortLeaveHours}
+                                            onChange={(e) => setShortLeaveHours(e.target.value)}
+                                        />
+                                        <p className="text-[10px] text-yellow-600 mt-1">Salary will be deducted based on hourly rate.</p>
+                                    </div>
+                                )}
                             </div>
                         </div>
                     ) : (

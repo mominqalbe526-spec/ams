@@ -1,14 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import { Calendar, ChevronLeft, ChevronRight, Clock, Info } from 'lucide-react';
-import AttendanceProfileModal from './AttendanceProfileModal';
+import AttendanceProfileModal from '../components/AttendanceProfileModal'; // Correct Path check kr lena
 
 export default function AttendanceRegister() {
   // --- 1. SMART DATE LOGIC (Auto Current Month) ---
   const dateObj = new Date();
   const currentMonthName = dateObj.toLocaleString('default', { month: 'long' });
   const currentYearNum = dateObj.getFullYear();
-  const currentDay = dateObj.getDate(); // Aaj ki tareekh (e.g., 22)
+  const currentDay = dateObj.getDate(); 
 
   const [month, setMonth] = useState(currentMonthName);
   const [year, setYear] = useState(currentYearNum);
@@ -35,11 +35,12 @@ export default function AttendanceRegister() {
   return (
     <div className="p-6 bg-slate-50 min-h-screen relative font-sans">
       
+      {/* MODAL for Marking Attendance */}
       <AttendanceProfileModal 
          isOpen={!!selectedEmp} 
-         onClose={() => setSelectedEmp(null)} 
+         onClose={() => { setSelectedEmp(null); fetchRegister(); }} // Refresh on Close
          employee={selectedEmp}
-         initialMonth={month} // Pass current selection
+         initialMonth={month} 
          initialYear={year}
       />
 
@@ -49,7 +50,7 @@ export default function AttendanceRegister() {
             <h2 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
                 <Calendar className="text-blue-600"/> Monthly Register
             </h2>
-            <p className="text-slate-500 text-sm mt-1">Track daily attendance and leaves.</p>
+            <p className="text-slate-500 text-sm mt-1">Track daily attendance, leaves & hours.</p>
         </div>
         
         <div className="flex items-center gap-3 bg-slate-100 p-1.5 rounded-xl mt-4 md:mt-0">
@@ -63,7 +64,7 @@ export default function AttendanceRegister() {
         </div>
       </div>
 
-      {/* --- MONTH PROGRESS BAR (NEW FEATURE) --- */}
+      {/* --- MONTH PROGRESS BAR --- */}
       {month === currentMonthName && year === currentYearNum && (
           <div className="mb-6 bg-white p-4 rounded-xl shadow-sm border border-slate-100 flex items-center gap-6">
               <div className="p-3 bg-blue-50 text-blue-600 rounded-full">
@@ -99,7 +100,7 @@ export default function AttendanceRegister() {
                         ))}
                         <th className="px-2 bg-slate-800 border-l border-slate-700 w-10 text-green-400">P</th>
                         <th className="px-2 bg-slate-800 w-10 text-red-400">A</th>
-                        <th className="px-2 bg-slate-800 w-10 text-yellow-400">L</th>
+                        <th className="px-2 bg-slate-800 w-10 text-yellow-400">SL</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -119,20 +120,27 @@ export default function AttendanceRegister() {
                             
                             {daysArray.map(d => {
                                 const status = row.days[d];
-                                let style = "text-slate-300"; // Default (Empty)
+                                let style = "text-slate-300"; 
+                                let display = "•";
                                 
-                                if(status === 'P') style = "text-green-600 font-bold";
-                                if(status === 'A') style = "bg-red-50 text-red-600 font-bold";
-                                if(status === 'SL') style = "bg-yellow-50 text-yellow-600 font-bold";
-                                if(['L','CL','AL'].includes(status)) style = "bg-purple-50 text-purple-600 font-bold";
-                                if(status === 'H') style = "bg-slate-100 text-slate-400"; // Holiday
+                                if(status === 'P') { style = "text-green-600 font-bold"; display = "•"; }
+                                if(status === 'A') { style = "bg-red-50 text-red-600 font-bold"; display = "A"; }
+                                if(status === 'L') { style = "bg-purple-50 text-purple-600 font-bold"; display = "L"; }
+                                if(status === 'CL') { style = "bg-purple-50 text-purple-600 font-bold"; display = "CL"; }
+                                if(status === 'H') { style = "bg-slate-100 text-slate-400"; display = "H"; }
+                                
+                                // 🔥 NEW STATUSES
+                                if(status === 'OFF') { style = "bg-blue-100 text-blue-600 font-bold"; display = "OFF"; } // Shutdown
+                                if(status && status.startsWith('SL')) { 
+                                   style = "bg-yellow-50 text-yellow-600 font-bold text-[9px]"; 
+                                   display = status; // Shows "SL-2h"
+                                }
 
-                                // Highlight Current Day Column
                                 const isToday = d === currentDay && month === currentMonthName;
 
                                 return (
                                     <td key={d} className={`border-l border-slate-50 ${style} ${isToday ? 'bg-blue-50 border-x-blue-200' : ''}`}>
-                                        {status === 'P' ? '•' : status}
+                                        {display}
                                     </td>
                                 );
                             })}

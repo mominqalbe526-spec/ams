@@ -38,9 +38,9 @@ export default function Sidebar({ activeTab, onTabChange, onLogout, userRole }) 
             </div>
             <div>
                 <h1 className="text-2xl font-extrabold tracking-tight bg-gradient-to-r from-white to-slate-400 bg-clip-text text-transparent">
-                    AMS ERP
+                    AMS 
                 </h1>
-                <p className="text-[10px] font-bold text-slate-500 tracking-widest uppercase">Enterprise System</p>
+                <p className="text-[10px] font-bold text-slate-500 tracking-widest uppercase">ABDULMAJEED&SONS</p>
             </div>
         </div>
       </div>

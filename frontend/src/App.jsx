@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Toaster } from 'react-hot-toast'; // 🔥 1. IMPORT TOASTER
 
 // --- CORE LAYOUT COMPONENTS ---
 import Sidebar from './components/Sidebar';
@@ -16,7 +17,7 @@ import PayrollManager from './components/PayrollManager';
 import CanteenManagement from './components/CanteenManagement';
 import ClinicalInventory from './components/ClinicalInventory';
 import VehicleTransport from './components/VehicleTransport';
-import Reports from './components/Reports'; // Make sure you have this component, or create a placeholder
+import Reports from './components/Reports'; 
 
 function App() {
   // --- STATE MANAGEMENT ---
@@ -52,14 +53,50 @@ function App() {
     setActiveTab('dashboard');
   };
 
+  // 🔥 SPECIAL VIEW: If URL is exactly "/company-profile", show it without login
+  if (window.location.pathname === '/company-profile') {
+      return <AdminProfile publicView={true} />;
+  }
+
   // If not logged in, show Login Screen
   if (!isAuthenticated) {
-    return <Login onLogin={handleLogin} />;
+    return (
+        <>
+            {/* 🔥 Toaster added here too for Login errors */}
+            <Toaster position="top-center" reverseOrder={false} />
+            <Login onLogin={handleLogin} />
+        </>
+    );
   }
 
   return (
     <div className="flex h-screen overflow-hidden bg-slate-50 font-sans text-slate-900">
       
+      {/* 🔥 2. GLOBAL TOASTER CONFIGURATION */}
+      <Toaster 
+        position="top-center" 
+        reverseOrder={false} 
+        toastOptions={{
+            duration: 4000,
+            style: {
+                background: '#333',
+                color: '#fff',
+                borderRadius: '10px',
+                fontWeight: 'bold',
+            },
+            success: {
+                style: {
+                    background: '#10B981', // Green for Success
+                },
+            },
+            error: {
+                style: {
+                    background: '#EF4444', // Red for Error
+                },
+            },
+        }}
+      />
+
       {/* --- SIDEBAR (Responsive) --- */}
       <div className={`${isSidebarOpen ? 'translate-x-0' : '-translate-x-full'} md:translate-x-0 fixed md:relative z-50 transition-transform duration-300 ease-in-out h-full`}>
           <Sidebar 

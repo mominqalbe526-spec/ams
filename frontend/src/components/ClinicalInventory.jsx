@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { Archive, Plus, FileText, Download, TrendingUp, DollarSign, Calendar, PenTool, Droplet, Box, Search, Calculator } from 'lucide-react';
+import toast from 'react-hot-toast'; // 🔥 IMPORT TOAST
 
 export default function ClinicalInventory() {
   const [items, setItems] = useState([]);
@@ -26,22 +27,23 @@ export default function ClinicalInventory() {
   };
 
   const handleSubmit = async () => {
-      if(!form.item_name || !form.price) return alert("Please fill details");
+      if(!form.item_name || !form.price) return toast.error("Please fill details"); // 🔥 TOAST ERROR
       try {
           await axios.post('http://localhost:8000/clinical/add', {
               ...form, quantity: parseFloat(form.quantity), price: parseFloat(form.price), added_by: "Admin"
           });
-          alert("Item Added Successfully!"); 
+          toast.success("Item Added Successfully!"); // 🔥 TOAST SUCCESS
           setForm({ item_name: '', category: 'General', quantity: '', unit: 'Pcs', price: '' }); 
           fetchData();
-      } catch(err) { alert("Error adding item"); }
+      } catch(err) { toast.error("Error adding item"); } // 🔥 TOAST ERROR
   };
 
   const downloadReport = async () => {
       try {
           const res = await axios.get(`http://localhost:8000/clinical/report?start_date=${dates.start}&end_date=${dates.end}`);
           window.open(res.data.url, '_blank');
-      } catch(err) { alert("Error generating PDF"); }
+          toast.success("Report Generated Successfully"); // 🔥 TOAST SUCCESS
+      } catch(err) { toast.error("Error generating PDF"); } // 🔥 TOAST ERROR
   };
 
   const formatDate = (d) => { if(!d) return "-"; const dt = new Date(d); return `${dt.getDate().toString().padStart(2,'0')}/${(dt.getMonth()+1).toString().padStart(2,'0')}/${dt.getFullYear()}`; };

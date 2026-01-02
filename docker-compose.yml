@@ -1,27 +1,31 @@
 version: '3.8'
 
 services:
-  # --- BACKEND (FastAPI) ---
   backend:
     build: ./backend
     container_name: ams_backend_prod
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8000
-    volumes:
-      - ./backend:/code  # Live syncing (Optional)
-      - ./backend/sql_app.db:/code/sql_app.db # Database Persistence
-      - ./backend/uploads:/code/uploads # Uploads Persistence
-    ports:
-      - "8001:8000"  # <--- CHANGED: Bahar 8001, Andar 8000
+    # Agar kabhi crash ho to khud restart ho jaye
     restart: always
+    ports:
+      - "8000:8000"
+    volumes:
+      # Uploads ko persist krain (Ta k server restart hony pr PDFs ghaib na hon)
+      - ./backend/uploads:/code/uploads
+      # Database ko persist krain
+      - ./backend/app.db:/code/app.db
+    environment:
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
 
-  # --- FRONTEND (React + Nginx) ---
   frontend:
     build: 
       context: ./frontend
       dockerfile: Dockerfile
+      # 🔥 YAHAN APNI VPS KI IP LIKHAIN (e.g. http://123.45.67.89:8000)
+      args:
+        - VITE_API_URL=http://72.62.192.88:8000
     container_name: ams_frontend_prod
+    restart: always
     ports:
-      - "5174:80"    # <--- CHANGED: Bahar 5174, Andar 80
+      - "80:80"  # Ab browser ma port likhny ki zrurat nh pry gi
     depends_on:
       - backend
-    restart: always

@@ -51,8 +51,8 @@ class TempLogCreate(BaseModel):
     cooking: str
     serving: str
     washing: str
-    milk_lr: str
-    milk_quality_percentage: str
+    milk_lr: str               # 🔥 Manual Input
+    milk_quality_percentage: str # 🔥 Manual Input
     remarks: str
     inspector: str
 
@@ -96,6 +96,7 @@ def get_stock(db: Session = Depends(get_db)):
 # 3. TEMPERATURE
 @router.post("/canteen/temperature")
 def save_temperature(data: TempLogCreate, db: Session = Depends(get_db)):
+    # 🔥 Saving Manual Inputs directly (No Calculation)
     new_log = models.TemperatureLog(
         deep_freezer_temp=data.deep_freezer, fridge_upper_temp=data.fridge_upper,
         fridge_lower_temp=data.fridge_lower, cooking_temp=data.cooking,
@@ -128,15 +129,13 @@ def delete_instruction(id: int, db: Session = Depends(get_db)):
     if ins: db.delete(ins); db.commit()
     return {"message": "Deleted"}
 
-# 5. CERTIFICATES (NEW FEATURE)
+# 5. CERTIFICATES
 @router.post("/canteen/certificates")
 def upload_certificate(title: str = Form(...), file: UploadFile = File(...), db: Session = Depends(get_db)):
-    # Save file to disk
     file_location = f"uploads/{file.filename}"
     with open(file_location, "wb+") as file_object:
         shutil.copyfileobj(file.file, file_object)
     
-    # Save DB record
     new_cert = models.CanteenCertificate(title=title, file_path=file_location)
     db.add(new_cert); db.commit()
     return {"message": "Certificate Uploaded"}
@@ -149,8 +148,6 @@ def get_certificates(db: Session = Depends(get_db)):
 def delete_certificate(id: int, db: Session = Depends(get_db)):
     cert = db.query(models.CanteenCertificate).filter(models.CanteenCertificate.id == id).first()
     if cert:
-        # Optionally remove file from disk here if needed
-        # if os.path.exists(cert.file_path): os.remove(cert.file_path)
         db.delete(cert); db.commit()
     return {"message": "Certificate Deleted"}
 
@@ -163,73 +160,110 @@ def get_canteen_stats(db: Session = Depends(get_db)):
     last_insp = db.query(models.CanteenInspection).order_by(models.CanteenInspection.id.desc()).first()
     return {"daily_expense": daily_expense, "last_inspection": last_insp.overall_status if last_insp else "Pending"}
 
+# --- PDF HELPERS ---
+def draw_pdf_header(c, width, height, title, subtitle_date=""):
+    c.setFillColor(HexColor('#1e3a8a'))
+    c.rect(0, height - 90, width, 90, fill=1, stroke=0)
+    
+    # Updated Company Name
+    c.setFillColor(HexColor('#ffffff'))
+    c.setFont("Helvetica-Bold", 22)
+    c.drawString(30, height - 40, "AMS Abdul Majeed & Sons")
+    
+    # Subtitle
+    c.setFont("Helvetica", 10)
+    c.drawString(30, height - 58, "Services Provider (PVT.) LIMITED.")
+    
+    # Report Title
+    c.setFont("Helvetica-Bold", 16)
+    c.drawRightString(width - 30, height - 40, title.upper())
+    c.setFont("Helvetica", 10)
+    c.drawRightString(width - 30, height - 60, subtitle_date)
+
+# --- REPORT 1: STOCK ---
 @router.get("/canteen/report/stock")
 def generate_stock_report(start_date: date, end_date: date, db: Session = Depends(get_db)):
     items = db.query(models.CanteenItem).filter(models.CanteenItem.purchase_date >= start_date, models.CanteenItem.purchase_date <= end_date).all()
     filename = f"Stock_Report_{start_date}.pdf"; file_path = f"uploads/{filename}"
+    
     c = canvas.Canvas(file_path, pagesize=A4); width, height = A4
-    c.setFillColor(HexColor('#1e3a8a')); c.rect(0, height-80, width, 80, fill=1, stroke=0)
-    c.setFillColor(HexColor('#ffffff')); c.setFont("Helvetica-Bold", 18); c.drawString(30, height-50, "Canteen Inventory Report")
+    draw_pdf_header(c, width, height, "Inventory Report", f"{start_date} to {end_date}")
+    
     y = height-120; c.setFillColor(HexColor('#e5e7eb')); c.rect(30, y, width-60, 20, fill=1, stroke=0)
     c.setFillColor(HexColor('#000000')); c.setFont("Helvetica-Bold", 10)
     c.drawString(40, y+6, "Date"); c.drawString(120, y+6, "Item"); c.drawString(280, y+6, "Qty"); c.drawString(350, y+6, "Price"); c.drawString(450, y+6, "Total")
     y-=20; c.setFont("Helvetica", 9); total=0
+    
     for i in items:
-        if y<50: c.showPage(); y=height-50
+        if y<50: c.showPage(); draw_pdf_header(c, width, height, "Inventory Report (Contd.)"); y=height-120
         c.drawString(40, y+6, i.purchase_date.strftime("%d/%m/%Y"))
         c.drawString(120, y+6, i.item_name)
         c.drawString(280, y+6, f"{i.quantity} {i.unit}")
         c.drawString(350, y+6, str(i.price_per_unit))
         c.drawString(450, y+6, f"{i.total_price:,.2f}")
-        c.line(30, y, width-30, y); total+=i.total_price; y-=20
-    c.setFont("Helvetica-Bold", 12); c.drawString(350, y-20, "Total:"); c.drawString(450, y-20, f"{total:,.2f}"); c.save()
+        c.setStrokeColor(HexColor('#e5e7eb')); c.line(30, y, width-30, y); total+=i.total_price; y-=20
+    
+    c.setFont("Helvetica-Bold", 12); c.drawString(350, y-20, "Total Expense:"); c.drawString(450, y-20, f"{total:,.2f}"); c.save()
     return {"url": f"http://localhost:8000/uploads/{filename}"}
 
+# --- REPORT 2: INSPECTION ---
 @router.get("/canteen/report/inspection")
 def generate_inspection_report(start_date: date, end_date: date, db: Session = Depends(get_db)):
     start_dt = datetime.combine(start_date, time.min); end_dt = datetime.combine(end_date, time.max)
     inspections = db.query(models.CanteenInspection).filter(models.CanteenInspection.date_time >= start_dt, models.CanteenInspection.date_time <= end_dt).all()
     filename = f"Inspection_Report_{start_date}.pdf"; file_path = f"uploads/{filename}"
+    
     c = canvas.Canvas(file_path, pagesize=A4); width, height = A4
-    c.setFillColor(HexColor('#1e3a8a')); c.rect(0, height-80, width, 80, fill=1, stroke=0)
-    c.setFillColor(HexColor('#ffffff')); c.setFont("Helvetica-Bold", 18); c.drawString(30, height-50, "Hygiene Log")
+    draw_pdf_header(c, width, height, "Hygiene Inspection Log", f"{start_date} to {end_date}")
+    
     y=height-120
     for insp in inspections:
-        if y<100: c.showPage(); y=height-50
+        if y<100: c.showPage(); draw_pdf_header(c, width, height, "Hygiene Log (Contd.)"); y=height-120
+        
         c.setFillColor(HexColor('#f3f4f6')); c.roundRect(30, y-60, width-60, 60, 5, fill=1, stroke=0)
         c.setFillColor(HexColor('#000000')); c.setFont("Helvetica-Bold", 10)
-        c.drawString(40, y-20, f"Date: {insp.date_time.strftime('%d/%m/%Y %H:%M')}"); c.drawString(200, y-20, f"By: {insp.inspector_name}")
+        c.drawString(40, y-20, f"Date: {insp.date_time.strftime('%d/%m/%Y %H:%M')}"); c.drawString(200, y-20, f"Inspector: {insp.inspector_name}")
+        
         status_color = HexColor('#16a34a') if insp.overall_status == "Pass" else HexColor('#dc2626')
         c.setFillColor(status_color); c.drawString(400, y-20, f"STATUS: {insp.overall_status}")
+        
         failed = [CHECKLIST_MAP.get(k, k) for k, v in insp.checks_data.items() if v is False]
         c.setFillColor(HexColor('#dc2626') if failed else HexColor('#16a34a')); c.setFont("Helvetica", 8)
-        msg = "ISSUES: " + ", ".join(failed)[:100] if failed else "All checks passed."
+        msg = "ISSUES FOUND: " + ", ".join(failed)[:90] if failed else "All checks passed successfully."
         c.drawString(40, y-50, msg); y-=80
+    
     c.save(); return {"url": f"http://localhost:8000/uploads/{filename}"}
 
+# --- REPORT 3: TEMPERATURE ---
 @router.get("/canteen/report/temperature")
 def generate_temp_report(start_date: date, end_date: date, db: Session = Depends(get_db)):
     logs = db.query(models.TemperatureLog).filter(models.TemperatureLog.date >= start_date, models.TemperatureLog.date <= end_date).all()
     filename = f"Temp_Log_{start_date}.pdf"; file_path = f"uploads/{filename}"
+    
     c = canvas.Canvas(file_path, pagesize=landscape(A4)); width, height = landscape(A4)
-    c.setFillColor(HexColor('#1e3a8a')); c.rect(0, height-80, width, 80, fill=1, stroke=0)
-    c.setFillColor(HexColor('#ffffff')); c.setFont("Helvetica-Bold", 18); c.drawString(30, height-50, "Temperature & Milk Quality Log")
-    c.setFont("Helvetica", 10); c.drawString(30, height-65, f"Period: {start_date} to {end_date}")
+    draw_pdf_header(c, width, height, "Temperature & Milk Log", f"{start_date} to {end_date}")
+    
     y = height-110
-    headers = ["Date", "Time", "Freezer", "Fridge U", "Fridge L", "Cooking", "Serving", "Washing", "Milk LR", "%"]
-    x_positions = [30, 90, 140, 200, 260, 320, 380, 440, 500, 560]
+    # Added Milk Columns
+    headers = ["Date", "Time", "Freezer", "Fridge U", "Fridge L", "Cooking", "Serving", "Washing", "Milk LR", "Milk %"]
+    x_positions = [30, 90, 140, 200, 270, 340, 410, 480, 550, 620]
+    
     c.setFillColor(HexColor('#e5e7eb')); c.rect(20, y, width-40, 20, fill=1, stroke=0)
     c.setFillColor(HexColor('#000000')); c.setFont("Helvetica-Bold", 9)
     for i, h in enumerate(headers): c.drawString(x_positions[i], y+6, h)
+    
     y-=20; c.setFont("Helvetica", 8)
     for log in logs:
-        if y<50: c.showPage(); y=height-50
+        if y<50: c.showPage(); draw_pdf_header(c, width, height, "Temp Log (Contd.)"); y=height-110
+        
         row_data = [
             log.date.strftime("%d/%m/%Y"), log.time.strftime("%H:%M"),
             log.deep_freezer_temp or "-", log.fridge_upper_temp or "-", log.fridge_lower_temp or "-",
             log.cooking_temp or "-", log.serving_temp or "-", log.washing_temp or "-",
-            log.milk_lr or "-", log.milk_quality_percentage or "-"
+            log.milk_lr or "-", log.milk_quality_percentage or "-" # 🔥 Manual Data Display
         ]
+        
         for i, val in enumerate(row_data): c.drawString(x_positions[i], y+6, str(val)[:15])
         c.setStrokeColor(HexColor('#e5e7eb')); c.line(20, y, width-20, y); y-=20
+    
     c.save(); return {"url": f"http://localhost:8000/uploads/{filename}"}

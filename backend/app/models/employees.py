@@ -32,10 +32,13 @@ class Employee(Base):
     exit_date = Column(Date, nullable=True)
     exit_reason = Column(String, nullable=True)
     
-    # IDs
+    # IDs & Payment Info
     eobi_no = Column(String, nullable=True)
     ss_no = Column(String, nullable=True)
     
+    # 🔥 NEW: Admin will set fixed EOBI amount manually here
+    eobi_amount = Column(Float, default=0.0) 
+
     # Financials
     basic_salary = Column(Float, default=0.0)
     bank_name = Column(String, nullable=True)
@@ -77,9 +80,20 @@ class Attendance(Base):
     id = Column(Integer, primary_key=True, index=True)
     employee_id = Column(Integer, ForeignKey("employees.id"))
     date = Column(Date, default=datetime.date.today)
-    status = Column(String) 
-    is_paid_leave = Column(Boolean, default=False) 
+    status = Column(String) # Present, Absent, Short Leave, Shutdown
+    is_paid_leave = Column(Boolean, default=False)
+    
+    # 🔥 NEW: Track Short Leave Hours (e.g., 1.5 hours)
+    short_leave_hours = Column(Float, default=0.0)
+    
     employee = relationship("Employee", back_populates="attendance_logs")
+
+# 🔥 NEW: Shutdown Table
+class Shutdown(Base):
+    __tablename__ = "shutdowns"
+    id = Column(Integer, primary_key=True, index=True)
+    date = Column(Date, unique=True)
+    reason = Column(String, default="Company Shutdown")
 
 class SalarySlip(Base):
     __tablename__ = "salary_slips"
@@ -98,7 +112,6 @@ class SalarySlip(Base):
     # Money Fields
     gross_salary = Column(Float)
     
-    # --- ADDED NEW COLUMNS HERE ---
     bonus_amount = Column(Float, default=0.0)
     other_deductions = Column(Float, default=0.0)
     status = Column(String, default="Generated")

@@ -1,15 +1,37 @@
 import React from 'react';
 import { 
   MapPin, Phone, Mail, Award, TrendingUp, Users, 
-  Quote, Calendar, ShieldCheck, Globe 
+  Quote, Calendar, ShieldCheck, Globe, ArrowLeft 
 } from 'lucide-react';
 
-export default function AdminProfile() {
+// 🔥 Receive Prop: publicView
+export default function AdminProfile({ publicView = false }) {
+  
+  // Dynamic Back Handler
+  const handleBack = () => {
+      if (publicView) {
+          window.location.href = '/login'; // Go to Login if public
+      } else {
+          // Just reload or navigate back (In App.jsx, activeTab handles it)
+          window.location.reload(); 
+      }
+  };
+
   return (
-    <div className="min-h-screen bg-slate-50 font-sans pb-20 animate-in fade-in duration-500">
+    <div className="min-h-screen bg-slate-50 font-sans pb-20 animate-in fade-in duration-500 relative">
       
       {/* --- HERO BANNER (Royal Tribute Style) --- */}
       <div className="relative h-80 bg-gradient-to-r from-slate-900 via-blue-900 to-slate-900 overflow-hidden">
+        
+        {/* 🔥 BACK BUTTON (Absolute Position) */}
+        <button 
+            onClick={() => window.location.href = publicView ? '/' : '/'} // Simple redirect
+            className="absolute top-6 left-6 z-50 flex items-center gap-2 text-white/80 hover:text-white bg-white/10 hover:bg-white/20 px-4 py-2 rounded-full transition backdrop-blur-md"
+        >
+            <ArrowLeft size={18}/>
+            <span className="text-sm font-bold">{publicView ? "Back to Login" : "Back to Dashboard"}</span>
+        </button>
+
         {/* Abstract Background Patterns */}
         <div className="absolute inset-0 opacity-20 bg-[url('https://www.transparenttextures.com/patterns/cubes.png')]"></div>
         <div className="absolute top-0 right-0 w-96 h-96 bg-blue-500 rounded-full mix-blend-overlay filter blur-3xl opacity-20 -mr-20 -mt-20"></div>

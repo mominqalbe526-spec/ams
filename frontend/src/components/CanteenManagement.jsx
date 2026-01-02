@@ -5,6 +5,7 @@ import {
     Download, Calendar, Thermometer, Snowflake, Flame, Droplets, Trash2, 
     BookOpen, Upload, ShieldCheck 
 } from 'lucide-react';
+import toast from 'react-hot-toast'; // 🔥 IMPORT TOAST
 
 export default function CanteenManagement() {
   const [activeTab, setActiveTab] = useState('inspection'); 
@@ -12,10 +13,15 @@ export default function CanteenManagement() {
   
   // Forms Data
   const [stockForm, setStockForm] = useState({ item_name: '', quantity: '', unit: 'kg', price: '' });
+  
+  // 🔥 UPDATED TEMP FORM (Added milk_quality_percentage)
   const [tempForm, setTempForm] = useState({
       deep_freezer: '', fridge_upper: '', fridge_lower: '',
-      cooking: '', serving: '', washing: '', milk_lr: '', remarks: ''
+      cooking: '', serving: '', washing: '', 
+      milk_lr: '', milk_quality_percentage: '', // Manual Input now
+      remarks: ''
   });
+  
   const [instructionText, setInstructionText] = useState('');
   
   // Certificates Data
@@ -36,16 +42,6 @@ export default function CanteenManagement() {
       start: new Date().toISOString().split('T')[0],
       end: new Date().toISOString().split('T')[0]
   });
-
-  const calculateMilkPurity = (lr) => {
-      if(!lr) return 0;
-      const val = parseFloat(lr);
-      if(val >= 32) return 100; 
-      const percent = (val / 32) * 100; 
-      return percent.toFixed(1);
-  };
-
-  const currentMilkPercent = calculateMilkPurity(tempForm.milk_lr);
 
   // --- CHECKLIST ---
   const checklistItems = [
@@ -110,59 +106,87 @@ export default function CanteenManagement() {
           await axios.post('http://localhost:8000/canteen/inspect', {
               inspector_name: "Supervisor", checks: inspectionData, remarks: remarks, status: status
           });
-          alert(`Submitted: ${status}`); setInspectionData({}); setRemarks(''); fetchData();
-      } catch(err) { alert("Error"); }
+          toast.success(`Inspection Submitted: ${status}`); // 🔥 TOAST
+          setInspectionData({}); setRemarks(''); fetchData();
+      } catch(err) { toast.error("Error submitting inspection"); }
   };
 
   const submitStock = async () => {
-      if(!stockForm.item_name || !stockForm.price) return alert("Fill fields");
+      if(!stockForm.item_name || !stockForm.price) return toast.error("Please fill required fields");
       try {
           await axios.post('http://localhost:8000/canteen/stock', {
               item_name: stockForm.item_name, quantity: parseFloat(stockForm.quantity),
               unit: stockForm.unit, price_per_unit: parseFloat(stockForm.price), added_by: "Admin"
           });
-          alert("Stock Saved"); setStockForm({ item_name: '', quantity: '', unit: 'kg', price: '' }); fetchData();
-      } catch(err) { alert("Error"); }
+          toast.success("Stock Added Successfully"); // 🔥 TOAST
+          setStockForm({ item_name: '', quantity: '', unit: 'kg', price: '' }); fetchData();
+      } catch(err) { toast.error("Error adding stock"); }
   };
 
-  const deleteStock = async (id) => {
-      if(!window.confirm("Are you sure you want to delete this item?")) return;
-      try {
-          await axios.delete(`http://localhost:8000/canteen/stock/${id}`);
-          fetchData();
-      } catch(err) { alert("Error deleting"); }
+  // 🔥 TOAST CONFIRMATION: DELETE STOCK
+  const deleteStock = (id) => {
+      toast((t) => (
+          <div className="flex flex-col gap-2">
+              <p className="font-bold text-slate-800 text-sm">Delete this item?</p>
+              <div className="flex gap-2 justify-end">
+                  <button onClick={() => toast.dismiss(t.id)} className="px-3 py-1 bg-slate-100 rounded text-xs font-bold text-slate-500">Cancel</button>
+                  <button onClick={async () => {
+                      toast.dismiss(t.id);
+                      try { await axios.delete(`http://localhost:8000/canteen/stock/${id}`); fetchData(); toast.success("Item Deleted"); }
+                      catch(err) { toast.error("Error deleting item"); }
+                  }} className="px-3 py-1 bg-red-600 text-white rounded text-xs font-bold">Delete</button>
+              </div>
+          </div>
+      ));
   };
 
   const submitTempLog = async () => {
       try {
           await axios.post('http://localhost:8000/canteen/temperature', {
               ...tempForm, 
-              milk_quality_percentage: currentMilkPercent.toString(),
               inspector: "Supervisor"
           });
-          alert("Log Saved"); setTempForm({ deep_freezer: '', fridge_upper: '', fridge_lower: '', cooking: '', serving: '', washing: '', milk_lr: '', remarks: '' }); fetchData();
-      } catch(err) { alert("Error saving log"); }
+          toast.success("Readings Saved Successfully!"); // 🔥 TOAST
+          
+          // Reset form
+          setTempForm({ 
+              deep_freezer: '', fridge_upper: '', fridge_lower: '', 
+              cooking: '', serving: '', washing: '', 
+              milk_lr: '', milk_quality_percentage: '', 
+              remarks: '' 
+          }); 
+          fetchData();
+      } catch(err) { toast.error("Error saving log"); }
   };
 
   const addInstruction = async () => {
       if(!instructionText) return;
       try {
           await axios.post('http://localhost:8000/canteen/instructions', { text: instructionText });
+          toast.success("Instruction Added"); // 🔥 TOAST
           setInstructionText(''); fetchData();
-      } catch(err) { alert("Error"); }
+      } catch(err) { toast.error("Error adding instruction"); }
   };
 
-  const deleteInstruction = async (id) => {
-      if(!window.confirm("Delete Instruction?")) return;
-      try {
-          await axios.delete(`http://localhost:8000/canteen/instructions/${id}`);
-          fetchData();
-      } catch(err) { alert("Error"); }
+  // 🔥 TOAST CONFIRMATION: DELETE INSTRUCTION
+  const deleteInstruction = (id) => {
+      toast((t) => (
+          <div className="flex flex-col gap-2">
+              <p className="font-bold text-slate-800 text-sm">Delete this Instruction?</p>
+              <div className="flex gap-2 justify-end">
+                  <button onClick={() => toast.dismiss(t.id)} className="px-3 py-1 bg-slate-100 rounded text-xs font-bold text-slate-500">Cancel</button>
+                  <button onClick={async () => {
+                      toast.dismiss(t.id);
+                      try { await axios.delete(`http://localhost:8000/canteen/instructions/${id}`); fetchData(); toast.success("Instruction Deleted"); }
+                      catch(err) { toast.error("Error deleting"); }
+                  }} className="px-3 py-1 bg-red-600 text-white rounded text-xs font-bold">Delete</button>
+              </div>
+          </div>
+      ));
   };
 
-  // --- NEW: CERTIFICATE UPLOAD ---
   const uploadCertificate = async () => {
-      if(!certTitle || !certFile) return alert("Select File and Title");
+      if(!certTitle || !certFile) return toast.error("Select File and Title");
       
       const formData = new FormData();
       formData.append('title', certTitle);
@@ -172,24 +196,35 @@ export default function CanteenManagement() {
           await axios.post('http://localhost:8000/canteen/certificates', formData, {
               headers: { 'Content-Type': 'multipart/form-data' }
           });
-          alert("Uploaded!"); setCertTitle(''); setCertFile(null); fetchData();
-      } catch(err) { alert("Error Uploading"); }
+          toast.success("Certificate Uploaded!"); // 🔥 TOAST
+          setCertTitle(''); setCertFile(null); fetchData();
+      } catch(err) { toast.error("Error Uploading"); }
   };
 
-  const deleteCertificate = async (id) => {
-      if(!window.confirm("Delete Certificate?")) return;
-      try {
-          await axios.delete(`http://localhost:8000/canteen/certificates/${id}`);
-          fetchData();
-      } catch(err) { alert("Error Deleting"); }
+  // 🔥 TOAST CONFIRMATION: DELETE CERTIFICATE
+  const deleteCertificate = (id) => {
+      toast((t) => (
+          <div className="flex flex-col gap-2">
+              <p className="font-bold text-slate-800 text-sm">Delete this Certificate?</p>
+              <div className="flex gap-2 justify-end">
+                  <button onClick={() => toast.dismiss(t.id)} className="px-3 py-1 bg-slate-100 rounded text-xs font-bold text-slate-500">Cancel</button>
+                  <button onClick={async () => {
+                      toast.dismiss(t.id);
+                      try { await axios.delete(`http://localhost:8000/canteen/certificates/${id}`); fetchData(); toast.success("Certificate Deleted"); }
+                      catch(err) { toast.error("Error Deleting"); }
+                  }} className="px-3 py-1 bg-red-600 text-white rounded text-xs font-bold">Delete</button>
+              </div>
+          </div>
+      ));
   };
 
   const downloadReport = async (type) => {
-      if(!reportDates.start || !reportDates.end) return alert("Select dates");
+      if(!reportDates.start || !reportDates.end) return toast.error("Select dates first");
       try {
           const res = await axios.get(`http://localhost:8000/canteen/report/${type}?start_date=${reportDates.start}&end_date=${reportDates.end}`);
           window.open(res.data.url, '_blank');
-      } catch(err) { alert("Error generating PDF"); }
+          toast.success("Report Generated");
+      } catch(err) { toast.error("Error generating PDF"); }
   };
 
   const formatDate = (d) => { if(!d) return "-"; const dt = new Date(d); return `${dt.getDate().toString().padStart(2,'0')}/${(dt.getMonth()+1).toString().padStart(2,'0')}/${dt.getFullYear()}`; };
@@ -270,7 +305,7 @@ export default function CanteenManagement() {
           </div>
       )}
 
-      {/* --- TAB 3: TEMP & LR (With Percentage) --- */}
+      {/* --- TAB 3: TEMP & LR (MANUAL INPUT) --- */}
       {activeTab === 'temp' && (
           <div className="bg-white p-8 rounded-3xl shadow-xl border border-slate-200 max-w-5xl mx-auto animate-in fade-in">
               <h2 className="text-2xl font-extrabold text-slate-800 mb-6 flex items-center gap-3 border-b pb-4"><Thermometer className="text-blue-600" size={28}/> <span>Temperature & Quality</span></h2>
@@ -297,10 +332,18 @@ export default function CanteenManagement() {
                           <div className="pt-2 border-t border-green-200">
                               <label className="text-xs font-bold text-slate-800 uppercase flex justify-between"><span>Milk LR</span><span className="text-slate-400">Target: 32+</span></label>
                               <div className="flex gap-2">
+                                  {/* LR INPUT */}
                                   <input type="text" className="w-1/2 border-2 border-slate-300 p-3 rounded-lg mt-1 font-bold text-lg text-center outline-none" placeholder="LR" value={tempForm.milk_lr} onChange={e => setTempForm({...tempForm, milk_lr: e.target.value})}/>
-                                  <div className="w-1/2 bg-white border-2 border-green-300 rounded-lg mt-1 flex flex-col items-center justify-center">
-                                      <span className="text-[10px] font-bold text-green-600 uppercase">Purity</span>
-                                      <span className="font-extrabold text-green-700">{currentMilkPercent}%</span>
+                                  
+                                  {/* 🔥 MANUAL PERCENTAGE INPUT */}
+                                  <div className="w-1/2 mt-1">
+                                      <input 
+                                        type="number"
+                                        placeholder="Purity %" 
+                                        className="w-full border-2 border-green-300 p-3 rounded-lg font-bold text-lg text-center outline-none text-green-700" 
+                                        value={tempForm.milk_quality_percentage} 
+                                        onChange={e => setTempForm({...tempForm, milk_quality_percentage: e.target.value})}
+                                      />
                                   </div>
                               </div>
                           </div>

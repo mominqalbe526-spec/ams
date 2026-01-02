@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { 
-  LayoutDashboard, Users, Wallet, TrendingUp, Building, 
-  Truck, Activity, Download, Plus, Trash2, UserCheck, 
-  Coffee, Stethoscope, FileText, CheckSquare, PlusCircle 
+    LayoutDashboard, Users, Wallet, TrendingUp, Building, 
+    Truck, Activity, Download, Plus, Trash2, UserCheck, 
+    Coffee, Stethoscope, FileText, CheckSquare, PlusCircle 
 } from 'lucide-react';
+import toast from 'react-hot-toast'; // 🔥 IMPORT ADDED
 
 export default function AdminDashboard() {
   const [stats, setStats] = useState(null);
@@ -39,20 +40,37 @@ export default function AdminDashboard() {
           const query = `start_date=${reportDates.start}&end_date=${reportDates.end}&inc_payroll=${reportConfig.payroll}&inc_canteen=${reportConfig.canteen}&inc_clinical=${reportConfig.clinical}&inc_transport=${reportConfig.transport}`;
           const res = await axios.get(`http://localhost:8000/admin/custom-report?${query}`);
           window.open(res.data.url, '_blank');
-      } catch(err) { alert("Error generating report"); }
+          toast.success("Report Generated Successfully!"); // 🔥 TOAST
+      } catch(err) { toast.error("Error generating report"); } // 🔥 TOAST
   };
 
   const addUser = async () => {
-      if(!newUser.username || !newUser.password) return alert("Fill all fields");
+      if(!newUser.username || !newUser.password) return toast.error("Fill all fields"); // 🔥 TOAST
       try {
           await axios.post('http://localhost:8000/users/create', newUser);
-          alert("User Created!"); setNewUser({ username: '', password: '', role: 'hr' }); fetchUsers();
-      } catch(err) { alert("Error: Username might exist"); }
+          toast.success("User Created!"); // 🔥 TOAST
+          setNewUser({ username: '', password: '', role: 'hr' }); fetchUsers();
+      } catch(err) { toast.error("Error: Username might exist"); } // 🔥 TOAST
   };
 
-  const deleteUser = async (id) => {
-      if(!window.confirm("Delete User?")) return;
-      try { await axios.delete(`http://localhost:8000/users/${id}`); fetchUsers(); } catch(err) { alert("Error"); }
+  // 🔥 CUSTOM TOAST CONFIRMATION FOR DELETE
+  const deleteUser = (id) => {
+      toast((t) => (
+          <div className="flex flex-col gap-2">
+              <p className="font-bold text-slate-800 text-sm">Delete this user?</p>
+              <div className="flex gap-2 justify-end">
+                  <button onClick={() => toast.dismiss(t.id)} className="px-3 py-1 bg-slate-200 text-slate-600 rounded text-xs font-bold">Cancel</button>
+                  <button onClick={async () => {
+                      toast.dismiss(t.id);
+                      try { 
+                          await axios.delete(`http://localhost:8000/users/${id}`); 
+                          fetchUsers(); 
+                          toast.success("User deleted");
+                      } catch(err) { toast.error("Error deleting user"); }
+                  }} className="px-3 py-1 bg-red-600 text-white rounded text-xs font-bold">Delete</button>
+              </div>
+          </div>
+      ));
   };
 
   if (!stats) return <div className="p-10 text-center">Loading Admin Data...</div>;
@@ -77,7 +95,7 @@ export default function AdminDashboard() {
           </div>
       </div>
 
-      {/* 1. KEY METRICS CARDS (StatCard Used Here) */}
+      {/* 1. KEY METRICS CARDS */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
           <StatCard label="Total Expense" value={`Rs. ${stats.total_expense.toLocaleString()}`} icon={<Wallet/>} color="bg-red-50 text-red-600"/>
           <StatCard label="Active Workforce" value={stats.active_employees} icon={<Users/>} color="bg-blue-50 text-blue-600"/>
@@ -101,7 +119,7 @@ export default function AdminDashboard() {
                       <div className="flex-1"><label className="text-xs font-bold text-slate-400 uppercase">To Date</label><input type="date" className="w-full p-3 rounded-xl border-2 border-slate-100 font-bold focus:border-blue-500 outline-none" value={reportDates.end} onChange={e => setReportDates({...reportDates, end: e.target.value})}/></div>
                   </div>
 
-                  {/* Category Selection (Checkboxes) */}
+                  {/* Category Selection */}
                   <div className="mb-8 z-10 relative">
                       <p className="text-xs font-bold text-slate-400 uppercase mb-3">Include in Report</p>
                       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -186,7 +204,7 @@ export default function AdminDashboard() {
   );
 }
 
-// --- SUB-COMPONENTS (New Invoice System + Old Helpers) ---
+// --- SUB-COMPONENTS ---
 
 function InvoiceLedger() {
     const [invoices, setInvoices] = useState([]);
@@ -205,7 +223,7 @@ function InvoiceLedger() {
     };
 
     const handleSave = async () => {
-        if(!form.invoice_number || !form.base_amount) return alert("Please fill details");
+        if(!form.invoice_number || !form.base_amount) return toast.error("Please fill details"); // 🔥 TOAST
         const payload = {
             ...form,
             base_amount: parseFloat(form.base_amount || 0),
@@ -218,15 +236,30 @@ function InvoiceLedger() {
                 ? `http://localhost:8000/admin/invoices/save?id=${form.id}` 
                 : 'http://localhost:8000/admin/invoices/save';
             await axios.post(url, payload);
-            alert(form.id ? "Invoice Updated!" : "Invoice Created!");
+            toast.success(form.id ? "Invoice Updated!" : "Invoice Created!"); // 🔥 TOAST
             resetForm(); fetchInvoices();
-        } catch(err) { alert("Error saving invoice"); }
+        } catch(err) { toast.error("Error saving invoice"); } // 🔥 TOAST
     };
 
-    const handleDelete = async (id) => {
-        if(!window.confirm("Are you sure?")) return;
-        try { await axios.delete(`http://localhost:8000/admin/invoices/${id}`); fetchInvoices(); } 
-        catch(err) { alert("Error deleting invoice"); }
+    // 🔥 UPDATED DELETE INVOICE WITH CONFIRMATION
+    const handleDelete = (id) => {
+        toast((t) => (
+            <div className="flex flex-col gap-2">
+                <p className="font-bold text-slate-800 text-sm">Delete this Invoice?</p>
+                <div className="flex gap-2 justify-end">
+                    <button onClick={() => toast.dismiss(t.id)} className="px-3 py-1 bg-slate-200 text-slate-600 rounded text-xs font-bold">Cancel</button>
+                    <button onClick={async () => {
+                        toast.dismiss(t.id);
+                        try { 
+                            await axios.delete(`http://localhost:8000/admin/invoices/${id}`); 
+                            fetchInvoices(); 
+                            toast.success("Invoice Deleted");
+                        } 
+                        catch(err) { toast.error("Error deleting invoice"); }
+                    }} className="px-3 py-1 bg-red-600 text-white rounded text-xs font-bold">Delete</button>
+                </div>
+            </div>
+        ));
     };
 
     const handleEdit = (inv) => {
@@ -253,15 +286,19 @@ function InvoiceLedger() {
         try {
             const res = await axios.get('http://localhost:8000/admin/invoices/pdf');
             window.open(res.data.url, '_blank');
-        } catch(err) { alert("Error generating PDF"); }
+            toast.success("PDF Generated Successfully"); // 🔥 TOAST
+        } catch(err) { toast.error("Error generating PDF"); } // 🔥 TOAST
     };
 
-    // Calculations
+    // 🔥 FORMULA UPDATE IN FRONTEND (Display Only)
     const base = parseFloat(form.base_amount || 0);
     const tax = parseFloat(form.tax_amount || 0);
     const wht = parseFloat(form.wht_amount || 0);
     const gross = base + tax;
-    const net = gross - wht;
+    
+    // 🔥 Net Income = (Gross - WHT) - Tax
+    const net = (gross - wht) - tax; 
+
     const totalNetRevenue = invoices.reduce((sum, inv) => sum + inv.net_total, 0);
 
     return (
@@ -286,7 +323,7 @@ function InvoiceLedger() {
 
             {/* Total Strip */}
             <div className="bg-green-50 p-4 text-center border-b border-green-100">
-                <p className="text-xs font-bold text-green-600 uppercase">Total Net Revenue (After Tax Cuts)</p>
+                <p className="text-xs font-bold text-green-600 uppercase">Total Net Revenue (Actual Income)</p>
                 <p className="text-2xl font-extrabold text-green-800">PKR {totalNetRevenue.toLocaleString()}</p>
             </div>
 
@@ -312,7 +349,7 @@ function InvoiceLedger() {
                         <div className="flex gap-2"><div className="w-1/3"><label className="text-[10px] font-bold text-slate-400 uppercase">Tax</label><select className="w-full p-2 border-b-2 text-sm font-bold" value={form.tax_type} onChange={e => setForm({...form, tax_type: e.target.value})}><option value="GST">GST</option><option value="PRL">PRL</option></select></div><div className="w-2/3"><label className="text-[10px] font-bold text-slate-400 uppercase">Amount (+)</label><input type="number" className="w-full p-2 border-b-2 text-green-600 font-bold" value={form.tax_amount} onChange={e => setForm({...form, tax_amount: e.target.value})} /></div></div>
                         <div className="bg-slate-50 p-2 rounded"><label className="text-[10px] font-bold text-slate-400 uppercase">Gross</label><p className="font-bold text-slate-700">{gross.toLocaleString()}</p></div>
                         <div><label className="text-[10px] font-bold text-slate-400 uppercase">WHT (-)</label><input type="number" className="w-full p-2 border-b-2 text-red-500 font-bold" value={form.wht_amount} onChange={e => setForm({...form, wht_amount: e.target.value})} /></div>
-                        <div className="bg-green-100 p-2 rounded border border-green-200"><label className="text-[10px] font-bold text-green-700 uppercase">Net Total</label><p className="font-extrabold text-green-900 text-lg">{net.toLocaleString()}</p></div>
+                        <div className="bg-green-100 p-2 rounded border border-green-200"><label className="text-[10px] font-bold text-green-700 uppercase">Net Income</label><p className="font-extrabold text-green-900 text-lg">{net.toLocaleString()}</p></div>
                     </div>
                     <div className="mt-4 flex justify-end"><button onClick={handleSave} className="px-8 py-3 bg-blue-600 text-white font-bold rounded-xl hover:bg-blue-700 shadow-lg">{form.id ? 'Update' : 'Save'}</button></div>
                 </div>
@@ -325,7 +362,7 @@ function InvoiceLedger() {
                         <tr>
                             <th className="p-4 border-b">Date</th><th className="p-4 border-b">Inv #</th><th className="p-4 border-b">PO #</th>
                             <th className="p-4 border-b text-right">Base</th><th className="p-4 border-b text-right">Tax (+)</th><th className="p-4 border-b text-right">Gross</th>
-                            <th className="p-4 border-b text-right text-red-500">WHT (-)</th><th className="p-4 border-b text-right text-green-700">Net</th>
+                            <th className="p-4 border-b text-right text-red-500">WHT (-)</th><th className="p-4 border-b text-right text-green-700">Net Income</th>
                             <th className="p-4 border-b text-center">Status</th><th className="p-4 border-b text-center">Actions</th>
                         </tr>
                     </thead>
@@ -355,7 +392,7 @@ function InvoiceLedger() {
     );
 }
 
-// --- MISSING HELPERS ADDED HERE ---
+// --- HELPERS ---
 const StatCard = ({ label, value, icon, color }) => (
     <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex items-center gap-4 transition hover:shadow-md">
         <div className={`p-4 rounded-xl ${color}`}>{icon}</div>
